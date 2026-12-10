@@ -352,7 +352,7 @@ export default function GoalsView({
             )}
 
             {!goalsLoading && !goalsError && goals.length === 0 && (
-            <section className="card">
+            <section className="card goal-empty-state">
               <p>
                 You don't have any savings goals yet.
                 Create your first goal to get started!
@@ -610,17 +610,19 @@ export default function GoalsView({
             <div>
               <span>Estimated time</span>
 
-              <b>
-                {goalMonths === null
-                  ? "Not available"
-                  : `${goalMonths} months`}
-              </b>
+             <b>
+  {target <= 0 || contributionTooHigh || goalMonths === null
+    ? "Not available"
+    : `${goalMonths} months`}
+</b>
             </div>
 
             <Progress value={savingsProgress} />
 
             <p>
-              {contributionTooHigh
+              {target <= 0
+  ? "Enter a valid target amount to calculate your savings timeline."
+  : contributionTooHigh
                 ? "Your entered contribution exceeds your available budget. Adjust it to get an accurate forecast."
                 : goalMonths === null
                   ? "Set an affordable monthly contribution to calculate your savings timeline."
@@ -683,10 +685,10 @@ export default function GoalsView({
             <div>
               <span>Estimated time</span>
               <b>
-                {goalMonths === null
-                  ? "Not available"
-                  : `${goalMonths} months`}
-              </b>
+  {target <= 0 || goalMonths === null
+    ? "Not available"
+    : `${goalMonths} months`}
+</b>
             </div>
 
             <div>
@@ -787,10 +789,24 @@ export default function GoalsView({
             </Button>
           </div>
 
+          {goalsError && (
+  <div className="goal-contribution-warning" role="alert">
+    <p>{goalsError}</p>
+  </div>
+)}
+          
           {selectedGoalId && (
             <button
               className="edit-link"
-              onClick={() => void deleteGoal(selectedGoalId)}
+              onClick={() => {
+  const confirmed = window.confirm(
+    "Are you sure you want to delete this savings goal? Your saved progress will be permanently removed. This action cannot be undone."
+  );
+
+  if (confirmed) {
+    void deleteGoal(selectedGoalId);
+  }
+}}
               disabled={goalsSaving}
             >
               Delete this goal

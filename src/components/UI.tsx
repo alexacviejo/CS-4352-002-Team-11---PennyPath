@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { ReactNode } from "react";
 import type { IconName } from "../data/content";
 export function Icon({ name, size = 22 }: { name: IconName | string; size?: number }) {
@@ -61,25 +62,33 @@ export function NumberInput({
   value,
   onChange,
   label,
-  prefix = "$"
+  prefix = "$",
 }: {
   value: number;
   onChange: (value: number) => void;
   label: string;
   prefix?: string;
 }) {
+  const [editingValue, setEditingValue] = useState<string | null>(null);
+
   return (
     <label className="field">
       <span>{label}</span>
+
       <span className="input-wrap">
         <b>{prefix}</b>
+
         <input
           type="number"
           min="0"
           step="0.01"
-          value={value || ""}
+          value={editingValue ?? value}
+          onFocus={() => {
+            setEditingValue(value === 0 ? "" : String(value));
+          }}
           onChange={(e) => {
             const inputValue = e.target.value;
+            setEditingValue(inputValue);
 
             if (inputValue === "") {
               onChange(0);
@@ -91,6 +100,9 @@ export function NumberInput({
             if (Number.isFinite(amount)) {
               onChange(Math.max(0, amount));
             }
+          }}
+          onBlur={() => {
+            setEditingValue(null);
           }}
         />
       </span>
