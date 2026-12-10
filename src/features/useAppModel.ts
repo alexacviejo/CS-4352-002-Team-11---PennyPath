@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
 import { getBudget, saveBudget } from "../services/budgetService";
 import { getGoals, createGoal as createGoalInDatabase, updateGoal as updateGoalInDatabase, deleteGoal as deleteGoalInDatabase, type SavingsGoal as DatabaseGoal} from "../services/goalsService";
-import { defaultAllocations } from "../data/content";
 import type { Tab, LessonStep, BudgetStep, GoalStep, Allocations } from "../data/content";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { defaultAllocations, lessons } from "../data/content";
+import {  getLessonProgress,  completeLesson} from "../services/progressService";
+import { supabase } from "../lib/supabase";
 
 export type SavingsGoal = {
   id: string;
@@ -15,11 +17,6 @@ export type SavingsGoal = {
 };
 
 const today = () => new Date().toISOString().slice(0, 10);
-const initialGoals: SavingsGoal[] = [{
-  id: "1", name: "New laptop", category: "Tech", target: 600,
-  targetDate: today(), monthlySaving: 150, currentSavings: 225
-}];
-
 function mapDatabaseGoal(goal: DatabaseGoal): SavingsGoal {
   return {
     id: goal.id,
@@ -27,8 +24,8 @@ function mapDatabaseGoal(goal: DatabaseGoal): SavingsGoal {
     category: goal.category,
     target: goal.target_amount,
     targetDate: goal.target_date ?? "",
-    monthlySaving: goal.monthly_saving,
-    currentSavings: 0,
+    monthlySaving: Number(goal.monthly_saving),
+    currentSavings: Number(goal.current_savings ?? 0),
   };
 }
 
@@ -38,7 +35,19 @@ export function useAppModel() {
   const [lessonTitle, setLessonTitle] = useState("Needs vs. Wants");
   const [answer, setAnswer] = useState("");
   const [feedback, setFeedback] = useState<"correct" | "incorrect" | null>(null);
-  const [lessonComplete, setLessonComplete] = useState(false);
+  const [completedLessonIds, setCompletedLessonIds] =
+    useState<Set<string>>(new Set());
+  const [progressLoading, setProgressLoading] = useState(true);
+  const [progressError, setProgressError] = useState<string | null>(null);
+  const [savingLesson, setSavingLesson] = useState(false);
+  const [lastEarnedXP, setLastEarnedXP] = useState(0);
+  const lessonComplete = completedLessonIds.size > 0;
+  // Legacy setter kept for compatibility with other components
+const setLessonComplete = (_value: boolean) => {
+  // Lesson completion is now managed through Supabase
+};
+  const activeLessonId =
+    lessons.find((lesson) => lesson.title === lessonTitle)?.id;
 
   // Budget state and Supabase integration from main.
   const [budgetStep, setBudgetStep] = useState<BudgetStep>("overview");
@@ -71,6 +80,65 @@ export function useAppModel() {
     void loadBudget();
   }, []);
 
+
+  // Load lesson progress from Supabase
+  useEffect(() => {
+    let cancelled = false;
+    let requestId = 0;
+
+    const { data: { subscription } } =
+      supabase.auth.onAuthStateChange((_event, session) => {
+        const currentRequest = ++requestId;
+
+        setCompletedLessonIds(new Set());
+        setProgressError(null);
+
+        if (!session) {
+          setProgressLoading(false);
+          return;
+        }
+
+        setProgressLoading(true);
+
+        setTimeout(() => {
+          if (cancelled || currentRequest !== requestId) return;
+
+          async function loadProgress() {
+            try {
+              const progress = await getLessonProgress();
+
+              if (!cancelled && currentRequest === requestId) {
+                setCompletedLessonIds(
+                  new Set(progress.map((record) => record.lesson_id))
+                );
+              }
+            } catch (error) {
+              if (!cancelled && currentRequest === requestId) {
+                setProgressError(
+                  error instanceof Error
+                    ? error.message
+                    : "Failed to load lesson progress."
+                );
+              }
+            } finally {
+              if (!cancelled && currentRequest === requestId) {
+                setProgressLoading(false);
+              }
+            }
+          }
+
+          void loadProgress();
+        }, 0);
+      });
+
+    return () => {
+      cancelled = true;
+      requestId++;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  // Save budget changes to Supabase
   async function saveBudgetChanges() {
     try {
       setBudgetError("");
@@ -87,6 +155,7 @@ export function useAppModel() {
     }
   }
 
+  // Calculate expenses using main branch's updated logic
   function cancelBudgetEdits() {
     setIncome(savedIncome);
     setAllocations(savedAllocations);
@@ -94,8 +163,12 @@ export function useAppModel() {
   }
 
   const totalExpenses = Object.values(allocations).reduce(
-    (sum, value) => sum + Math.max(0, value), 0
+    
+    (sum, value) => sum + Math.max(0, value),
+    0
+  
   );
+
   const remaining = income - totalExpenses;
   const needsTotal = allocations.groceries + allocations.transportation + allocations.school;
   const wantsTotal = allocations.entertainment;
@@ -256,18 +329,24 @@ export function useAppModel() {
         target_amount: target,
         target_date: targetDate || null,
         monthly_saving: actualMonthlySaving,
+        current_savings: currentSavings
       };
 
+      let savedGoalId = selectedGoalId;
       if (selectedGoalId !== null) {
         await updateGoalInDatabase(selectedGoalId, goalData);
       } else {
         const newGoal = await createGoalInDatabase(goalData);
+        savedGoalId = newGoal.id;
         setSelectedGoalId(newGoal.id);
       }
 
       await loadGoals();
 
-      goalDraftBaseline.current = goalDraft;
+      goalDraftBaseline.current = JSON.stringify({
+        selectedGoalId: savedGoalId, goalName, goalCategory, target,
+        targetDate, monthlySaving, currentSavings
+      });
       setGoalCreated(true);
       return true;
     } catch (error) {
@@ -347,12 +426,13 @@ export function useAppModel() {
   }
 
   function resetAll() {
+
     setTab("home");
     setLessonStep("list");
-    setLessonTitle("Needs vs. Wants");
-    setLessonComplete(false);
     setAnswer("");
     setFeedback(null);
+
+    // Reset temporary budget state
     setBudgetStep("overview");
     setIncome(1200);
     setAllocations(defaultAllocations);
@@ -373,16 +453,73 @@ export function useAppModel() {
     setSimChoice(null);
   }
 
+
   const openLesson = (title: string) => {
-    setLessonTitle(title);
-    setAnswer("");
-    setFeedback(null);
-    setLessonStep("intro");
-  };
+  setLessonTitle(title);
+  setAnswer("");
+  setFeedback(null);
+  setLastEarnedXP(0);
+  setLessonStep("intro");
+};
+  const nextLesson = lessons.find(
+  (lesson) => !completedLessonIds.has(lesson.id)
+);
+
+function openNextLesson() {
+  if (progressLoading || progressError) return;
+
+  if (nextLesson) {
+    openLesson(nextLesson.title);
+    navigate("learn");
+  } else {
+    setLessonStep("list");
+    navigate("learn");
+  }
+}
+
+  async function finishLesson() {
+  if (!activeLessonId || savingLesson) return;
+
+  if (completedLessonIds.has(activeLessonId)) {
+  setLastEarnedXP(0);
+  setLessonStep("complete");
+  return;
+}
+
+  setSavingLesson(true);
+  setProgressError(null);
+
+  try {
+    await completeLesson(activeLessonId);
+    const completedLesson = lessons.find(
+  (lesson) => lesson.id === activeLessonId
+);
+
+setLastEarnedXP(completedLesson?.xp ?? 0);
+
+    setCompletedLessonIds((previous) => {
+      const updated = new Set(previous);
+      updated.add(activeLessonId);
+      return updated;
+    });
+
+    setLessonStep("complete");
+  } catch (error) {
+    setProgressError(
+      error instanceof Error
+        ? error.message
+        : "Failed to save lesson progress."
+    );
+  } finally {
+    setSavingLesson(false);
+  }
+}
 
   return {
     tab, setTab, lessonStep, setLessonStep, lessonTitle, setLessonTitle,
     answer, setAnswer, feedback, setFeedback, lessonComplete, setLessonComplete,
+    completedLessonIds, progressLoading, progressError, savingLesson,
+    lastEarnedXP, finishLesson, nextLesson, openNextLesson,
     budgetStep, setBudgetStep, income, setIncome, allocations, setAllocations,
     budgetSaved, setBudgetSaved, savedIncome, setSavedIncome,
     savedAllocations, setSavedAllocations, budgetLoading, budgetError,
@@ -395,9 +532,11 @@ export function useAppModel() {
     availableForGoal, committedSavings, actualMonthlySaving, totalMonthlySavings,
     remainingAfterSavings, goalMonths, monthsUntilTarget, requiredMonthlySaving,
     isOnTrack, canAffordRecommendedSaving, savingsProgress, outcome, goals, setGoals,
-    selectedGoalId, setSelectedGoalId, startNewGoal, selectGoal, leaveGoalEditor, createGoal,
-    recordSavings, deleteGoal, navigate, resetAll, openLesson, goalsLoading, goalsSaving, goalsError, loadGoals
+    selectedGoalId, setSelectedGoalId, startNewGoal, selectGoal, leaveGoalEditor,
+    createGoal, recordSavings, deleteGoal, navigate, resetAll, openLesson,
+    goalsLoading, goalsSaving, goalsError, loadGoals
   };
+
 }
 
 export type AppModel = ReturnType<typeof useAppModel>;
