@@ -2,6 +2,7 @@ import { getBudget, saveBudget } from "../services/budgetService";
 import { getGoals, createGoal as createGoalInDatabase, updateGoal as updateGoalInDatabase, deleteGoal as deleteGoalInDatabase, type SavingsGoal as DatabaseGoal} from "../services/goalsService";
 import type { Tab, LessonStep, BudgetStep, GoalStep, Allocations } from "../data/content";
 import { useEffect, useMemo, useRef, useState } from "react";
+
 import { defaultAllocations, lessons } from "../data/content";
 import {  getLessonProgress,  completeLesson} from "../services/progressService";
 import { supabase } from "../lib/supabase";
@@ -26,6 +27,7 @@ function mapDatabaseGoal(goal: DatabaseGoal): SavingsGoal {
     targetDate: goal.target_date ?? "",
     monthlySaving: Number(goal.monthly_saving),
     currentSavings: Number(goal.current_savings ?? 0),
+
   };
 }
 
@@ -137,6 +139,7 @@ const setLessonComplete = (_value: boolean) => {
       subscription.unsubscribe();
     };
   }, []);
+
 
   // Save budget changes to Supabase
   async function saveBudgetChanges() {
@@ -536,6 +539,7 @@ setLastEarnedXP(completedLesson?.xp ?? 0);
     createGoal, recordSavings, deleteGoal, navigate, resetAll, openLesson,
     goalsLoading, goalsSaving, goalsError, loadGoals
   };
+
 
 }
 
