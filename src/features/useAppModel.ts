@@ -45,6 +45,7 @@ export function useAppModel() {
   const [progressLoading, setProgressLoading] = useState(true);
   const [progressError, setProgressError] = useState<string | null>(null);
   const [savingLesson, setSavingLesson] = useState(false);
+  const [lastEarnedXP, setLastEarnedXP] = useState(0);
   const lessonComplete = completedLessonIds.size > 0;
   // Legacy setter kept for compatibility with other components
 const setLessonComplete = (_value: boolean) => {
@@ -475,7 +476,13 @@ const setLessonComplete = (_value: boolean) => {
   }
 
 
-  const openLesson = (title: string) => { setLessonTitle(title); setAnswer(""); setFeedback(null); setLessonStep("intro"); };
+  const openLesson = (title: string) => {
+  setLessonTitle(title);
+  setAnswer("");
+  setFeedback(null);
+  setLastEarnedXP(0);
+  setLessonStep("intro");
+};
   const nextLesson = lessons.find(
   (lesson) => !completedLessonIds.has(lesson.id)
 );
@@ -496,15 +503,21 @@ function openNextLesson() {
   if (!activeLessonId || savingLesson) return;
 
   if (completedLessonIds.has(activeLessonId)) {
-    setLessonStep("complete");
-    return;
-  }
+  setLastEarnedXP(0);
+  setLessonStep("complete");
+  return;
+}
 
   setSavingLesson(true);
   setProgressError(null);
 
   try {
     await completeLesson(activeLessonId);
+    const completedLesson = lessons.find(
+  (lesson) => lesson.id === activeLessonId
+);
+
+setLastEarnedXP(completedLesson?.xp ?? 0);
 
     setCompletedLessonIds((previous) => {
       const updated = new Set(previous);
@@ -532,14 +545,15 @@ return {
   feedback, setFeedback,
 
   // Lesson features
-  lessonComplete, setLessonComplete,
-  completedLessonIds,
-  progressLoading,
-  progressError,
-  savingLesson,
-  finishLesson,
-  nextLesson,
-  openNextLesson,
+lessonComplete, setLessonComplete,
+completedLessonIds,
+progressLoading,
+progressError,
+savingLesson,
+lastEarnedXP,
+finishLesson,
+nextLesson,
+openNextLesson,
 
   // Budget features
   budgetStep, setBudgetStep,

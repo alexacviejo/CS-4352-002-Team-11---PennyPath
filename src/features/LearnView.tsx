@@ -3,9 +3,48 @@ import { expenses, lessons } from "../data/content";
 import { Icon, Penny, Button, NumberInput, TopBar, Progress } from "../components/UI";
 
 export default function LearnView({ model }: { model: AppModel }) {
-const { tab, lessonStep, setLessonStep, lessonTitle, answer, setAnswer, feedback, setFeedback, completedLessonIds, progressLoading, progressError, savingLesson, finishLesson, navigate, openLesson,} = model;
+const {
+  tab,
+  lessonStep,
+  setLessonStep,
+  lessonTitle,
+  answer,
+  setAnswer,
+  feedback,
+  setFeedback,
+  completedLessonIds,
+  progressLoading,
+  progressError,
+  savingLesson,
+  lastEarnedXP,
+  finishLesson,
+  navigate,
+  openLesson,
+} = model;
   const selectedLesson = lessons.find(
   (lesson) => lesson.title === lessonTitle);
+  const completedLessons = lessons.filter(
+  (lesson) => completedLessonIds.has(lesson.id)
+);
+
+const completedCount = completedLessons.length;
+
+const totalXP = completedLessons.reduce(
+  (sum, lesson) => sum + lesson.xp,
+  0
+);
+
+const XP_PER_LEVEL = 100;
+
+const currentLevel =
+  Math.floor(totalXP / XP_PER_LEVEL) + 1;
+
+const levelXP = totalXP % XP_PER_LEVEL;
+
+const levelProgress =
+  (levelXP / XP_PER_LEVEL) * 100;
+
+const xpToNextLevel = XP_PER_LEVEL - levelXP;
   return (<>
           {tab === "learn" && lessonStep === "list" && (
             <>
@@ -88,8 +127,6 @@ const { tab, lessonStep, setLessonStep, lessonTitle, answer, setAnswer, feedback
           {tab === "learn" && lessonStep === "intro" && (
             <>
               <TopBar title="Lesson" onBack={() => setLessonStep("list")} />
-              <section className="lesson-intro">
-                <span className="big-lesson-icon"><Icon name="sparkle" size={36} /></span>
                 
 {selectedLesson && (
   <>
@@ -128,9 +165,7 @@ const { tab, lessonStep, setLessonStep, lessonTitle, answer, setAnswer, feedback
   </>
 )}
 
-              </section>
-              <section className="card learn-card"><h2>In this lesson</h2><ul><li><Icon name="check" />Spot common needs and wants</li><li><Icon name="check" />Make confident spending choices</li><li><Icon name="check" />Try a real-life money question</li></ul></section>
-              <div className="penny-tip"><Penny small /><div><b>Penny’s tip</b><p>There’s no shame in spending on wants—just plan for needs first!</p></div></div>
+              
               <div className="sticky-action"><Button onClick={() => setLessonStep("quiz")} icon="arrow">Start lesson</Button></div>
             </>
           )}
@@ -257,14 +292,10 @@ const { tab, lessonStep, setLessonStep, lessonTitle, answer, setAnswer, feedback
     </section>
 
     <section className="card learn-card">
-      <h2>What can you improve?</h2>
+  <h2>What can you improve?</h2>
 
-      <p>
-        Remember that needs are essential expenses like
-        groceries, housing, and utilities.
-        Wants are optional purchases.
-      </p>
-    </section>
+  <p>{selectedLesson?.failureTip}</p>
+</section>
 
     <div className="penny-tip">
       <Penny small />
@@ -304,9 +335,68 @@ const { tab, lessonStep, setLessonStep, lessonTitle, answer, setAnswer, feedback
           {tab === "learn" && lessonStep === "complete" && (
             <>
               <TopBar title="Lesson complete" />
-              <section className="celebration"><Penny celebrate /><span className="eyebrow">LESSON COMPLETE</span><h1>That was a<br />smart move!</h1><p>You can now separate needs from wants with confidence.</p></section>
-              <section className="reward-row"><div><Icon name="star" /><b>+40</b><small>XP earned</small></div><div><Icon name="flame" /><b>7</b><small>day streak</small></div><div><Icon name="check" /><b>3/5</b><small>path progress</small></div></section>
-              <section className="card progress-celebrate"><div><span><small>LEVEL 4</small><b>Smart Spender</b></span><strong>78%</strong></div><Progress value={78} /><p>Only 220 XP until Level 5!</p></section>
+              <section className="celebration">
+  <Penny celebrate />
+
+  <span className="eyebrow">
+    {lastEarnedXP > 0
+      ? "LESSON COMPLETE"
+      : "LESSON REVIEWED"}
+  </span>
+
+  <h1>
+    {lastEarnedXP > 0
+      ? "That was a smart move!"
+      : "Great practice!"}
+  </h1>
+
+  <p>{selectedLesson?.completionMessage}</p>
+
+  {lastEarnedXP === 0 && (
+    <p>
+      You've already earned XP for this lesson.
+      Keep practicing to strengthen your skills!
+    </p>
+  )}
+</section>
+
+<section className="reward-row">
+  <div>
+    <Icon name="star" />
+    <b>+{lastEarnedXP}</b>
+    <small>XP earned</small>
+  </div>
+
+  <div>
+    <Icon name="sparkle" />
+    <b>{totalXP}</b>
+    <small>Total XP</small>
+  </div>
+
+  <div>
+    <Icon name="check" />
+    <b>{completedCount}/{lessons.length}</b>
+    <small>Path progress</small>
+  </div>
+</section>
+
+<section className="card progress-celebrate">
+  <div>
+    <span>
+      <small>LEVEL {currentLevel}</small>
+      <b>Level progress</b>
+    </span>
+
+    <strong>{Math.round(levelProgress)}%</strong>
+  </div>
+
+  <Progress value={levelProgress} />
+
+  <p>
+    Only {xpToNextLevel} XP until Level{" "}
+    {currentLevel + 1}!
+  </p>
+</section>
               <div className="sticky-action dual">
   <Button onClick={() => setLessonStep("list")}>
     Back to lessons
