@@ -31,6 +31,14 @@ export default function BudgetView({ model }: { model: AppModel }) {
     savingsPercent,
     saveBudgetChanges,
 } = model;
+
+
+  const hasUnsavedChanges =
+    income !== savedIncome ||
+    expenses.some(
+      (item) => allocations[item.key] !== savedAllocations[item.key]
+    );
+
   return (<>
           {tab === "budget" && budgetStep === "overview" && (
             <>
@@ -132,6 +140,12 @@ export default function BudgetView({ model }: { model: AppModel }) {
             <>
               <TopBar title="Build your budget" onBack={cancelBudgetEdits} />
               <section className="step-heading"><span className="eyebrow">STEP 1 OF 2</span><h1>What does your month look like?</h1><p>Enter your take-home income, then decide where it should go.</p></section>
+              {hasUnsavedChanges && (
+                <div className="unsaved-banner" role="status">
+                  <Icon name="alert" size={18} />
+                  <span>You have unsaved changes. Save your budget to keep your updates.</span>
+                </div>
+              )}
               <NumberInput label="Monthly income" value={income} onChange={setIncome} />
               <div className="section-title"><h2>Monthly allocations</h2><span>Tap to edit</span></div>
               <section className="budget-inputs">
@@ -145,6 +159,12 @@ export default function BudgetView({ model }: { model: AppModel }) {
             <>
               <TopBar title="Review budget" onBack={() => setBudgetStep("edit")} />
               <section className="step-heading"><span className="eyebrow">STEP 2 OF 2</span><h1>Your plan is balanced.</h1><p>Take one last look before saving your monthly budget.</p></section>
+              {hasUnsavedChanges && (
+                <div className="unsaved-banner" role="status">
+                  <Icon name="alert" size={18} />
+                  <span>You have unsaved changes. Save your budget to keep your updates.</span>
+                </div>
+              )}
               <section className="card review-total"><div><small>MONTHLY INCOME</small><b>${income.toLocaleString()}</b></div><div><small>PLANNED</small><b>${totalExpenses.toLocaleString()}</b></div><div className="remaining"><small>LEFT OVER</small><b>${remaining.toLocaleString()}</b></div></section>
               <section className="chart-card card"><h2>Spending breakdown</h2><div className="bar-chart">{expenses.map((item) => <div key={item.key} style={{ width: `${allocations[item.key] / Math.max(1, totalExpenses) * 100}%`, background: item.color }} />)}</div>{expenses.map((item) => <div className="chart-row" key={item.key}><i style={{ background: item.color }} /><span>{item.label}</span><b>${allocations[item.key]}</b></div>)}</section>
               <button className="edit-link" onClick={() => setBudgetStep("edit")}><Icon name="edit" size={18} />Edit allocations</button>
