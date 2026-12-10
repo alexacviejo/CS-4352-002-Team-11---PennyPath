@@ -19,10 +19,20 @@ function getGreeting() {
 }
 
 export default function HomeView({ model }: { model: AppModel }) {
-  const { tab, setTab, lessonStep, setLessonStep, lessonTitle, setLessonTitle, answer, setAnswer, feedback, setFeedback, lessonComplete, setLessonComplete, budgetStep, setBudgetStep, income, setIncome, allocations, setAllocations, budgetSaved, setBudgetSaved, goalStep, setGoalStep, goalName, setGoalName, goalCategory, setGoalCategory, target, setTarget, targetDate, setTargetDate, monthlySaving, setMonthlySaving, goalCreated, setGoalCreated, simChoice, setSimChoice, totalExpenses, remaining, goalMonths, outcome, navigate, resetAll, openLesson } = model;
+  const { tab, setTab, lessonStep, setLessonStep, lessonTitle, setLessonTitle, answer, setAnswer, feedback, setFeedback, lessonComplete, setLessonComplete, budgetStep, setBudgetStep, income, setIncome, allocations, setAllocations, budgetSaved, setBudgetSaved, goalStep, setGoalStep, goalName, setGoalName, goalCategory, setGoalCategory, target, setTarget, targetDate, setTargetDate, monthlySaving, setMonthlySaving, goalCreated, setGoalCreated, simChoice, setSimChoice, totalExpenses, remaining, goalMonths, outcome, navigate, resetAll, openLesson, nextLesson, openNextLesson, progressLoading, progressError, selectGoal, goals} = model;
   
   const [displayName, setDisplayName] = useState("THERE");
   const [greeting, setGreeting] = useState(getGreeting);
+
+  const totalXP = lessons
+  .filter((lesson) => model.completedLessonIds.has(lesson.id))
+  .reduce((sum, lesson) => sum + lesson.xp, 0);
+
+  const xpPerLevel = 100;
+  const currentLevel = Math.floor(totalXP / xpPerLevel) + 1;
+  const currentLevelXP = totalXP % xpPerLevel;
+  const levelProgress = (currentLevelXP / xpPerLevel) * 100;
+  const xpToNextLevel = xpPerLevel - currentLevelXP;
 
   useEffect(() => {
     let active = true;
@@ -53,6 +63,7 @@ export default function HomeView({ model }: { model: AppModel }) {
     };
   }, []);
 
+
   return (<>
           {tab === "home" && (
             <>
@@ -63,18 +74,145 @@ export default function HomeView({ model }: { model: AppModel }) {
               </section>
               <section className="stat-row">
                 <div className="mini-stat"><span className="stat-icon flame"><Icon name="flame" /></span><div><b>7 days</b><small>Daily streak</small></div></div>
-                <div className="mini-stat"><span className="stat-icon star"><Icon name="star" /></span><div><b>{lessonComplete ? 1_290 : 1_250} XP</b><small>Total earned</small></div></div>
+                <div className="mini-stat"><span className="stat-icon star"><Icon name="star" /></span><div><b>{progressLoading ? "..." : progressError ? "Unavailable" : `${totalXP.toLocaleString()} XP`} </b><small>Lifetime XP earned</small></div></div>
               </section>
               <section className="card lesson-card">
-                <div className="card-head"><div><span className="eyebrow">LEVEL 4 · SMART SPENDER</span><h2>Keep your momentum</h2></div><span className="level-badge">4</span></div>
-                <Progress value={lessonComplete ? 78 : 68} label={lessonComplete ? "780 / 1,000 XP" : "680 / 1,000 XP"} />
-                <div className="next-lesson"><span className="tile-icon yellow"><Icon name="sparkle" /></span><div><b>{lessonComplete ? "Budgeting Basics" : "Needs vs. Wants"}</b><small>{lessonComplete ? "Next up · 5 min" : "2 of 5 lessons · 4 min"}</small></div></div>
-                <Button onClick={() => { navigate("learn"); openLesson(lessonComplete ? "Budgeting Basics" : "Needs vs. Wants"); }} icon="arrow">Continue learning</Button>
-              </section>
+                <div className="card-head">
+  <div>
+    <span className="eyebrow">
+      LEVEL {progressLoading || progressError ? "—" : currentLevel}
+      {" · SMART SPENDER"}
+    </span>
+    <h2>Keep your momentum</h2>
+  </div>
+  <span className="level-badge">
+    {progressLoading || progressError ? "—" : currentLevel}
+  </span>
+</div>
+                {progressLoading ? (
+  <p>Loading your XP progress...</p>
+) : progressError ? (
+  <p>Unable to load your XP progress.</p>
+) : (
+  <>
+    <p
+      style={{
+        fontSize: "12px",
+        fontWeight: 600,
+        marginBottom: "6px",
+      }}
+    >
+      Current level progress
+    </p>
+
+    <Progress
+      value={levelProgress}
+      label={`${currentLevelXP} / ${xpPerLevel} XP`}
+    />
+
+    <p
+      style={{
+        fontSize: "12px",
+        color: "#2D674E",
+        marginTop: "6px",
+      }}
+    >
+      {xpToNextLevel} XP until Level {currentLevel + 1}
+    </p>
+  </>
+)}
+<div className="next-lesson">
+  <span className={`tile-icon ${nextLesson?.color ?? "sage"}`}>
+    <Icon name={nextLesson?.icon ?? "check"} />
+  </span>
+
+  <div>
+    <b>
+      {progressLoading
+        ? "Loading your progress..."
+        : progressError
+          ? "Unable to load lessons"
+          : nextLesson?.title ?? "All lessons completed!"}
+    </b>
+
+    <small>
+      {progressError
+        ? "Please refresh to try again"
+        : nextLesson
+          ? `Next up · +${nextLesson.xp} XP`
+          : "You've completed your learning path!"}
+    </small>
+  </div>
+</div>        
+<Button
+  onClick={openNextLesson}
+  disabled={progressLoading || !!progressError}
+  icon="arrow"
+>
+  {progressLoading
+    ? "Loading..."
+    : nextLesson
+      ? "Continue learning"
+      : "Review lessons"}
+</Button>              </section>
               <div className="section-title"><h2>Your money snapshot</h2><button onClick={() => navigate("budget")}>See budget</button></div>
               <section className="money-grid">
                 <button className="snapshot-card budget-snapshot" onClick={() => navigate("budget")}><span className="tile-icon cream"><Icon name="wallet" /></span><small>LEFT THIS MONTH</small><b>${Math.max(0, budgetSaved ? remaining : 250).toLocaleString()}</b><span>of ${income.toLocaleString()}</span><Progress value={budgetSaved ? totalExpenses / income * 100 : 79} /></button>
-                <button className="snapshot-card goal-snapshot" onClick={() => navigate("goals")}><span className="tile-icon peach"><Icon name="target" /></span><small>SAVING FOR</small><b>{goalCreated ? goalName : "New laptop"}</b><span>$225 of ${target}</span><Progress value={225 / target * 100} /></button>
+                {goals.length > 0 ? (
+                  <button
+                    className="snapshot-card goal-snapshot"
+                    onClick={() => {
+                      navigate("goals");
+                      selectGoal(goals[0].id);
+                    }}
+                  >
+                    <span className="tile-icon peach">
+                      <Icon name="target" />
+                    </span>
+
+                    <small>SAVING FOR</small>
+
+                    <b>{goals[0].name}</b>
+
+                    <span>
+                      ${goals[0].currentSavings.toLocaleString()} of{" "}
+                      ${goals[0].target.toLocaleString()}
+                    </span>
+
+                    <Progress
+                      value={
+                        Number(goals[0].target) > 0
+                          ? Math.min(
+                              100,
+                              Math.max(
+                                0,
+                                (Number(goals[0].currentSavings ?? 0) /
+                                  Number(goals[0].target)) *
+                                  100
+                              )
+                            )
+                          : 0
+                      }
+                    />
+                  </button>
+                ) : (
+                  <button
+                    className="snapshot-card goal-snapshot"
+                    onClick={() => {
+                      navigate("goals");
+                      setGoalStep("create");
+                    }}
+                  >
+                    <span className="tile-icon peach">
+                      <Icon name="target" />
+                    </span>
+
+                    <small>SAVING FOR</small>
+                    <b>Create a savings goal</b>
+                    <span>No savings goals yet</span>
+                    <Progress value={0} />
+                  </button>
+                )}
               </section>
               <div className="section-title"><h2>Quick start</h2></div>
               <section className="quick-list">
