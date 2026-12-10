@@ -24,6 +24,16 @@ export default function HomeView({ model }: { model: AppModel }) {
   const [displayName, setDisplayName] = useState("THERE");
   const [greeting, setGreeting] = useState(getGreeting);
 
+  const totalXP = lessons
+  .filter((lesson) => model.completedLessonIds.has(lesson.id))
+  .reduce((sum, lesson) => sum + lesson.xp, 0);
+
+  const xpPerLevel = 100;
+  const currentLevel = Math.floor(totalXP / xpPerLevel) + 1;
+  const currentLevelXP = totalXP % xpPerLevel;
+  const levelProgress = (currentLevelXP / xpPerLevel) * 100;
+  const xpToNextLevel = xpPerLevel - currentLevelXP;
+
   useEffect(() => {
     let active = true;
 
@@ -64,11 +74,53 @@ export default function HomeView({ model }: { model: AppModel }) {
               </section>
               <section className="stat-row">
                 <div className="mini-stat"><span className="stat-icon flame"><Icon name="flame" /></span><div><b>7 days</b><small>Daily streak</small></div></div>
-                <div className="mini-stat"><span className="stat-icon star"><Icon name="star" /></span><div><b>{lessonComplete ? 1_290 : 1_250} XP</b><small>Total earned</small></div></div>
+                <div className="mini-stat"><span className="stat-icon star"><Icon name="star" /></span><div><b>{progressLoading ? "..." : progressError ? "Unavailable" : `${totalXP.toLocaleString()} XP`} </b><small>Lifetime XP earned</small></div></div>
               </section>
               <section className="card lesson-card">
-                <div className="card-head"><div><span className="eyebrow">LEVEL 4 · SMART SPENDER</span><h2>Keep your momentum</h2></div><span className="level-badge">4</span></div>
-                <Progress value={lessonComplete ? 78 : 68} label={lessonComplete ? "780 / 1,000 XP" : "680 / 1,000 XP"} />
+                <div className="card-head">
+  <div>
+    <span className="eyebrow">
+      LEVEL {progressLoading || progressError ? "—" : currentLevel}
+      {" · SMART SPENDER"}
+    </span>
+    <h2>Keep your momentum</h2>
+  </div>
+  <span className="level-badge">
+    {progressLoading || progressError ? "—" : currentLevel}
+  </span>
+</div>
+                {progressLoading ? (
+  <p>Loading your XP progress...</p>
+) : progressError ? (
+  <p>Unable to load your XP progress.</p>
+) : (
+  <>
+    <p
+      style={{
+        fontSize: "12px",
+        fontWeight: 600,
+        marginBottom: "6px",
+      }}
+    >
+      Current level progress
+    </p>
+
+    <Progress
+      value={levelProgress}
+      label={`${currentLevelXP} / ${xpPerLevel} XP`}
+    />
+
+    <p
+      style={{
+        fontSize: "12px",
+        color: "#2D674E",
+        marginTop: "6px",
+      }}
+    >
+      {xpToNextLevel} XP until Level {currentLevel + 1}
+    </p>
+  </>
+)}
 <div className="next-lesson">
   <span className={`tile-icon ${nextLesson?.color ?? "sage"}`}>
     <Icon name={nextLesson?.icon ?? "check"} />
