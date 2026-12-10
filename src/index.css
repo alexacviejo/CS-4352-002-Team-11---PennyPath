@@ -738,6 +738,40 @@ small { color: var(--muted); }
   }
 }
 
+.budget-check-warning {
+  background: #fff7ed;
+  border: 1px solid #d97706;
+}
+.goal-contribution-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 10px 0 16px;
+  padding: 12px 14px;
+  background: #fff7ed;
+  border: 1px solid #d97706;
+  border-radius: 12px;
+  color: #92400e;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.goal-contribution-warning p { margin: 0 0 6px; }
+.goal-contribution-warning button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #92400e;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.goal-contribution-help {
+  margin: 8px 0 16px;
+  color: #526052;
+  font-size: 14px;
+}
+
 .unsaved-banner {
   display: flex;
   align-items: center;
@@ -751,3 +785,17 @@ small { color: var(--muted); }
   font-weight: 500;
   border: 1px solid #f1d9a8;
 }
+
+/* Goals empty-state message */
+.card.goal-empty-state {
+  padding: 14px 16px;
+  height: auto;
+  border-radius: 16px;
+}
+
+.goal-empty-state p {
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: break-word;
+}
+

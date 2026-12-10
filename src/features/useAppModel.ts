@@ -1,7 +1,8 @@
 import { getBudget, saveBudget } from "../services/budgetService";
 import { getGoals, createGoal as createGoalInDatabase, updateGoal as updateGoalInDatabase, deleteGoal as deleteGoalInDatabase, type SavingsGoal as DatabaseGoal} from "../services/goalsService";
 import type { Tab, LessonStep, BudgetStep, GoalStep, Allocations } from "../data/content";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+
 import { defaultAllocations, lessons } from "../data/content";
 import {  getLessonProgress,  completeLesson} from "../services/progressService";
 import { supabase } from "../lib/supabase";
@@ -17,11 +18,6 @@ export type SavingsGoal = {
 };
 
 const today = () => new Date().toISOString().slice(0, 10);
-const initialGoals: SavingsGoal[] = [{
-  id: "1", name: "New laptop", category: "Tech", target: 600,
-  targetDate: today(), monthlySaving: 150, currentSavings: 225
-}];
-
 function mapDatabaseGoal(goal: DatabaseGoal): SavingsGoal {
   return {
     id: goal.id,
@@ -30,7 +26,8 @@ function mapDatabaseGoal(goal: DatabaseGoal): SavingsGoal {
     target: goal.target_amount,
     targetDate: goal.target_date ?? "",
     monthlySaving: Number(goal.monthly_saving),
-    currentSavings: Number(goal.current_savings),
+    currentSavings: Number(goal.current_savings ?? 0),
+
   };
 }
 
@@ -143,62 +140,6 @@ const setLessonComplete = (_value: boolean) => {
     };
   }, []);
 
-  // Load lesson progress from Supabase
-  useEffect(() => {
-    let cancelled = false;
-    let requestId = 0;
-
-    const { data: { subscription } } =
-      supabase.auth.onAuthStateChange((_event, session) => {
-        const currentRequest = ++requestId;
-
-        setCompletedLessonIds(new Set());
-        setProgressError(null);
-
-        if (!session) {
-          setProgressLoading(false);
-          return;
-        }
-
-        setProgressLoading(true);
-
-        setTimeout(() => {
-          if (cancelled || currentRequest !== requestId) return;
-
-          async function loadProgress() {
-            try {
-              const progress = await getLessonProgress();
-
-              if (!cancelled && currentRequest === requestId) {
-                setCompletedLessonIds(
-                  new Set(progress.map((record) => record.lesson_id))
-                );
-              }
-            } catch (error) {
-              if (!cancelled && currentRequest === requestId) {
-                setProgressError(
-                  error instanceof Error
-                    ? error.message
-                    : "Failed to load lesson progress."
-                );
-              }
-            } finally {
-              if (!cancelled && currentRequest === requestId) {
-                setProgressLoading(false);
-              }
-            }
-          }
-
-          void loadProgress();
-        }, 0);
-      });
-
-    return () => {
-      cancelled = true;
-      requestId++;
-      subscription.unsubscribe();
-    };
-  }, []);
 
   // Save budget changes to Supabase
   async function saveBudgetChanges() {
@@ -258,7 +199,7 @@ const setLessonComplete = (_value: boolean) => {
 
   const availableSavings = budgetSaved ? Math.max(0, remaining) : 0;
   const committedSavings = goals.reduce(
-    (sum, goal) => sum + (goal.id === selectedGoalId ? 0 : goal.monthlySaving), 0
+    (sum, goal) => sum + (goal.id === selectedGoalId ? 0 : Number(goal.monthlySaving) || 0), 0
   );
   const availableForGoal = Math.max(0, availableSavings - committedSavings);
   const actualMonthlySaving = Math.min(Math.max(0, monthlySaving), availableForGoal);
@@ -291,6 +232,25 @@ const setLessonComplete = (_value: boolean) => {
   const totalMonthlySavings = goals.reduce((sum, goal) => sum + goal.monthlySaving, 0);
   const remainingAfterSavings = availableSavings - totalMonthlySavings;
 
+  // Snapshot the form so navigation warns only about unsaved edits.
+  const goalDraftBaseline = useRef("");
+  const goalDraft = JSON.stringify({
+    selectedGoalId, goalName, goalCategory, target, targetDate,
+    monthlySaving, currentSavings
+  });
+  const hasUnsavedGoalChanges = goalDraft !== goalDraftBaseline.current;
+
+  function leaveGoalEditor(nextTab: Tab = "goals") {
+    if ((goalStep === "create" || goalStep === "review") &&
+        hasUnsavedGoalChanges &&
+        !window.confirm("Discard your unsaved goal changes?")) {
+      return;
+    }
+    setGoalStep("overview");
+    setTab(nextTab);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
   function startNewGoal() {
     setSelectedGoalId(null);
     setGoalName("");
@@ -301,6 +261,10 @@ const setLessonComplete = (_value: boolean) => {
     setCurrentSavings(0);
     setGoalCreated(false);
     setSimChoice(null);
+    goalDraftBaseline.current = JSON.stringify({
+      selectedGoalId: null, goalName: "", goalCategory: "Tech",
+      target: 600, targetDate: today(), monthlySaving: 0, currentSavings: 0
+    });
     setGoalStep("create");
   }
 
@@ -316,6 +280,12 @@ const setLessonComplete = (_value: boolean) => {
     setCurrentSavings(selected.currentSavings);
     setGoalCreated(true);
     setSimChoice(null);
+    goalDraftBaseline.current = JSON.stringify({
+      selectedGoalId: id, goalName: selected.name,
+      goalCategory: selected.category, target: selected.target,
+      targetDate: selected.targetDate, monthlySaving: selected.monthlySaving,
+      currentSavings: selected.currentSavings
+    });
     setGoalStep("review");
   }
 
@@ -365,15 +335,21 @@ const setLessonComplete = (_value: boolean) => {
         current_savings: currentSavings
       };
 
+      let savedGoalId = selectedGoalId;
       if (selectedGoalId !== null) {
         await updateGoalInDatabase(selectedGoalId, goalData);
       } else {
         const newGoal = await createGoalInDatabase(goalData);
+        savedGoalId = newGoal.id;
         setSelectedGoalId(newGoal.id);
       }
 
       await loadGoals();
 
+      goalDraftBaseline.current = JSON.stringify({
+        selectedGoalId: savedGoalId, goalName, goalCategory, target,
+        targetDate, monthlySaving, currentSavings
+      });
       setGoalCreated(true);
       return true;
     } catch (error) {
@@ -443,6 +419,11 @@ const setLessonComplete = (_value: boolean) => {
   }, [simChoice, actualMonthlySaving, currentSavings, allocations.entertainment]);
 
   function navigate(next: Tab) {
+    if (tab === "goals" && (goalStep === "create" || goalStep === "review")) {
+      leaveGoalEditor(next);
+      return;
+    }
+    if (next === "goals") setGoalStep("overview");
     setTab(next);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -537,78 +518,29 @@ setLastEarnedXP(completedLesson?.xp ?? 0);
   }
 }
 
-return {
-  tab, setTab,
-  lessonStep, setLessonStep,
-  lessonTitle, setLessonTitle,
-  answer, setAnswer,
-  feedback, setFeedback,
+  return {
+    tab, setTab, lessonStep, setLessonStep, lessonTitle, setLessonTitle,
+    answer, setAnswer, feedback, setFeedback, lessonComplete, setLessonComplete,
+    completedLessonIds, progressLoading, progressError, savingLesson,
+    lastEarnedXP, finishLesson, nextLesson, openNextLesson,
+    budgetStep, setBudgetStep, income, setIncome, allocations, setAllocations,
+    budgetSaved, setBudgetSaved, savedIncome, setSavedIncome,
+    savedAllocations, setSavedAllocations, budgetLoading, budgetError,
+    saveBudgetChanges, cancelBudgetEdits, canSaveBudget,
+    needsTotal, wantsTotal, savingsTotal, needsPercent, wantsPercent, savingsPercent,
+    goalStep, setGoalStep, goalName, setGoalName, goalCategory, setGoalCategory,
+    target, setTarget, targetDate, setTargetDate, monthlySaving, setMonthlySaving,
+    currentSavings, setCurrentSavings, goalCreated, setGoalCreated,
+    simChoice, setSimChoice, totalExpenses, remaining, availableSavings,
+    availableForGoal, committedSavings, actualMonthlySaving, totalMonthlySavings,
+    remainingAfterSavings, goalMonths, monthsUntilTarget, requiredMonthlySaving,
+    isOnTrack, canAffordRecommendedSaving, savingsProgress, outcome, goals, setGoals,
+    selectedGoalId, setSelectedGoalId, startNewGoal, selectGoal, leaveGoalEditor,
+    createGoal, recordSavings, deleteGoal, navigate, resetAll, openLesson,
+    goalsLoading, goalsSaving, goalsError, loadGoals
+  };
 
-  // Lesson features
-lessonComplete, setLessonComplete,
-completedLessonIds,
-progressLoading,
-progressError,
-savingLesson,
-lastEarnedXP,
-finishLesson,
-nextLesson,
-openNextLesson,
 
-  // Budget features
-  budgetStep, setBudgetStep,
-  income, setIncome,
-  allocations, setAllocations,
-  budgetSaved, setBudgetSaved,
-  canSaveBudget,
-  savedIncome, setSavedIncome,
-  savedAllocations, setSavedAllocations,
-  cancelBudgetEdits,
-  needsTotal,
-  wantsTotal,
-  savingsTotal,
-  needsPercent,
-  wantsPercent,
-  savingsPercent,
-  saveBudgetChanges,
-
-  // Goal features
-  goalStep, setGoalStep,
-  goalName, setGoalName,
-  goalCategory, setGoalCategory,
-  target, setTarget,
-  targetDate, setTargetDate,
-  monthlySaving, setMonthlySaving,
-  goalCreated, setGoalCreated,
-  simChoice, setSimChoice,
-
-  // Goals database integration
-  currentSavings, setCurrentSavings,
-  availableForGoal,
-  actualMonthlySaving,
-  savingsProgress,
-  goals,
-  selectedGoalId,
-  startNewGoal,
-  selectGoal,
-  createGoal,
-  deleteGoal,
-  goalsLoading,
-  goalsSaving,
-  goalsError,
-  monthsUntilTarget,
-  requiredMonthlySaving,
-  isOnTrack,
-
-  // Calculations and navigation
-  totalExpenses,
-  remaining,
-  goalMonths,
-  outcome,
-  navigate,
-  resetAll,
-  openLesson,
-};
 }
 
 export type AppModel = ReturnType<typeof useAppModel>;

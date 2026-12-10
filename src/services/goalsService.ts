@@ -9,7 +9,7 @@ export type SavingsGoal = {
   target_amount: number;
   target_date: string | null;
   monthly_saving: number;
-  current_savings: number;
+  current_savings: number | string | null;
   created_at: string;
   updated_at: string;
 };
