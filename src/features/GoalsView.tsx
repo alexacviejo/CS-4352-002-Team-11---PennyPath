@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import type { AppModel } from "./useAppModel";
 import {
@@ -173,8 +172,13 @@ export default function GoalsView({
     currentSavings,
     setCurrentSavings,
     budgetSaved,
+    budgetLoading,
+    remaining,
+    committedSavings,
     availableForGoal,
     actualMonthlySaving,
+    navigate,
+    leaveGoalEditor,
     goalMonths,
     savingsProgress,
     goals,
@@ -209,6 +213,32 @@ export default function GoalsView({
     currentSavings >= 0 &&
     actualMonthlySaving > 0 &&
     monthlySaving <= availableForGoal;
+
+  const contributionTooHigh = monthlySaving > availableForGoal;
+  const noFundsAvailable = availableForGoal <= 0;
+  const budgetNotReady = budgetLoading || !budgetSaved;
+
+  const contributionMessage = budgetLoading
+    ? "Loading your budget. Please wait before reviewing your plan."
+    : !budgetSaved
+      ? "Save your monthly budget first. Your unplanned money is shown below, but a saved budget is required to create a goal."
+      : noFundsAvailable
+        ? committedSavings > 0 && remaining > 0
+          ? `Your ${formatMoney(Math.max(0, remaining))} of unplanned money is already committed to other goals. Lower another goal's contribution or adjust your budget.`
+          : "You have $0 left in your budget for a new goal. Adjust your budget or lower another goal's monthly contribution."
+        : contributionTooHigh
+          ? `Your contribution is ${formatMoney(monthlySaving - availableForGoal)} over the amount available. Lower it or adjust your budget.`
+          : monthlySaving <= 0
+            ? "Enter a monthly contribution greater than $0 to review your plan."
+            : "";
+
+  const otherGoalIssue = !goalName.trim()
+    ? "Enter a goal name."
+    : target <= 0
+      ? "Enter a target amount greater than $0."
+      : currentSavings < 0
+        ? "Amount already saved cannot be negative."
+        : "";
 
   // Select a random challenge.
   function startRandomChallenge() {
@@ -430,8 +460,12 @@ export default function GoalsView({
                 ? "Edit savings goal"
                 : "New savings goal"
             }
-            onBack={() => setGoalStep("overview")}
+            onBack={() => leaveGoalEditor()}
           />
+
+          <button type="button" className="edit-link" onClick={() => leaveGoalEditor()}>
+            Cancel and return to Goals
+          </button>
 
           <section className="step-heading">
             <span className="eyebrow">
@@ -521,42 +555,56 @@ export default function GoalsView({
             </span>
           </label>
 
-          <section className="budget-check card">
-            <span className="tile-icon sage">
-              <Icon name="wallet" />
+          <section
+            className={`budget-check card ${budgetNotReady || noFundsAvailable ? "budget-check-warning" : ""}`}
+            aria-label="Monthly budget availability"
+          >
+            <span className={`tile-icon ${budgetNotReady || noFundsAvailable ? "yellow" : "sage"}`}>
+              <Icon name={budgetNotReady || noFundsAvailable ? "alert" : "wallet"} />
             </span>
 
             <div>
               <small>YOUR MONTHLY BUDGET</small>
-
-              <b>
-                {formatMoney(availableForGoal)} available
-              </b>
-
+              <b>{formatMoney(availableForGoal)} available for this goal</b>
               <p>
-                {budgetSaved
-                  ? "After expenses and other savings goals"
-                  : "Complete your monthly budget first"}
+                {budgetLoading
+                  ? "Loading your budget..."
+                  : !budgetSaved
+                    ? `${formatMoney(Math.max(0, remaining))} unplanned in your budget. Save your budget to use it for a goal.`
+                    : `${formatMoney(Math.max(0, remaining))} unplanned in Budget; ${formatMoney(committedSavings)} committed to other goals.`}
               </p>
             </div>
 
-            <Icon
-              name={budgetSaved ? "check" : "alert"}
-            />
+            <Icon name={budgetNotReady || noFundsAvailable ? "alert" : "check"} />
           </section>
 
           <NumberInput
             label="Monthly contribution"
             value={monthlySaving}
-            onChange={(value) =>
-              setMonthlySaving(
-                Math.max(
-                  0,
-                  Math.min(value, availableForGoal)
-                )
-              )
-            }
+            onChange={(value) => setMonthlySaving(Math.max(0, value))}
           />
+
+          {contributionMessage ? (
+            <div className="goal-contribution-warning" role="alert">
+              <Icon name="alert" />
+              <div>
+                <p>{contributionMessage}</p>
+                <button type="button" onClick={() => navigate("budget")}>
+                  Go to Budget
+                </button>
+              </div>
+            </div>
+          ) : (
+            <p className="goal-contribution-help">
+              You can contribute up to {formatMoney(availableForGoal)} per month.
+            </p>
+          )}
+
+          {otherGoalIssue && (
+            <p className="goal-contribution-warning" role="alert">
+              {otherGoalIssue}
+            </p>
+          )}
 
           <section className="estimate">
             <div>
@@ -572,9 +620,11 @@ export default function GoalsView({
             <Progress value={savingsProgress} />
 
             <p>
-              {goalMonths === null
-                ? "Set a monthly contribution to calculate your savings timeline."
-                : `At ${formatMoney(actualMonthlySaving)}/month, you'll reach your ${formatMoney(target)} goal in approximately ${goalMonths} months.`}
+              {contributionTooHigh
+                ? "Your entered contribution exceeds your available budget. Adjust it to get an accurate forecast."
+                : goalMonths === null
+                  ? "Set an affordable monthly contribution to calculate your savings timeline."
+                  : `At ${formatMoney(actualMonthlySaving)}/month, you'll reach your ${formatMoney(target)} goal in approximately ${goalMonths} months.`}
             </p>
           </section>
 
@@ -596,8 +646,12 @@ export default function GoalsView({
         <>
           <TopBar
             title="Review goal"
-            onBack={() => setGoalStep("create")}
+            onBack={() => leaveGoalEditor()}
           />
+
+          <button type="button" className="edit-link" onClick={() => leaveGoalEditor()}>
+            Cancel and return to Goals
+          </button>
 
           <section className="goal-review-hero">
             <span className="goal-art">

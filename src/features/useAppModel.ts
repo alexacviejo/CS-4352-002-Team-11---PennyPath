@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { getBudget, saveBudget } from "../services/budgetService";
 import { getGoals, createGoal as createGoalInDatabase, updateGoal as updateGoalInDatabase, deleteGoal as deleteGoalInDatabase, type SavingsGoal as DatabaseGoal} from "../services/goalsService";
 import { defaultAllocations } from "../data/content";
@@ -123,7 +123,7 @@ export function useAppModel() {
 
   const availableSavings = budgetSaved ? Math.max(0, remaining) : 0;
   const committedSavings = goals.reduce(
-    (sum, goal) => sum + (goal.id === selectedGoalId ? 0 : goal.monthlySaving), 0
+    (sum, goal) => sum + (goal.id === selectedGoalId ? 0 : Number(goal.monthlySaving) || 0), 0
   );
   const availableForGoal = Math.max(0, availableSavings - committedSavings);
   const actualMonthlySaving = Math.min(Math.max(0, monthlySaving), availableForGoal);
@@ -156,6 +156,25 @@ export function useAppModel() {
   const totalMonthlySavings = goals.reduce((sum, goal) => sum + goal.monthlySaving, 0);
   const remainingAfterSavings = availableSavings - totalMonthlySavings;
 
+  // Snapshot the form so navigation warns only about unsaved edits.
+  const goalDraftBaseline = useRef("");
+  const goalDraft = JSON.stringify({
+    selectedGoalId, goalName, goalCategory, target, targetDate,
+    monthlySaving, currentSavings
+  });
+  const hasUnsavedGoalChanges = goalDraft !== goalDraftBaseline.current;
+
+  function leaveGoalEditor(nextTab: Tab = "goals") {
+    if ((goalStep === "create" || goalStep === "review") &&
+        hasUnsavedGoalChanges &&
+        !window.confirm("Discard your unsaved goal changes?")) {
+      return;
+    }
+    setGoalStep("overview");
+    setTab(nextTab);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
   function startNewGoal() {
     setSelectedGoalId(null);
     setGoalName("");
@@ -166,6 +185,10 @@ export function useAppModel() {
     setCurrentSavings(0);
     setGoalCreated(false);
     setSimChoice(null);
+    goalDraftBaseline.current = JSON.stringify({
+      selectedGoalId: null, goalName: "", goalCategory: "Tech",
+      target: 600, targetDate: today(), monthlySaving: 0, currentSavings: 0
+    });
     setGoalStep("create");
   }
 
@@ -181,6 +204,12 @@ export function useAppModel() {
     setCurrentSavings(selected.currentSavings);
     setGoalCreated(true);
     setSimChoice(null);
+    goalDraftBaseline.current = JSON.stringify({
+      selectedGoalId: id, goalName: selected.name,
+      goalCategory: selected.category, target: selected.target,
+      targetDate: selected.targetDate, monthlySaving: selected.monthlySaving,
+      currentSavings: selected.currentSavings
+    });
     setGoalStep("review");
   }
 
@@ -238,6 +267,7 @@ export function useAppModel() {
 
       await loadGoals();
 
+      goalDraftBaseline.current = goalDraft;
       setGoalCreated(true);
       return true;
     } catch (error) {
@@ -307,6 +337,11 @@ export function useAppModel() {
   }, [simChoice, actualMonthlySaving, currentSavings, allocations.entertainment]);
 
   function navigate(next: Tab) {
+    if (tab === "goals" && (goalStep === "create" || goalStep === "review")) {
+      leaveGoalEditor(next);
+      return;
+    }
+    if (next === "goals") setGoalStep("overview");
     setTab(next);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -360,7 +395,7 @@ export function useAppModel() {
     availableForGoal, committedSavings, actualMonthlySaving, totalMonthlySavings,
     remainingAfterSavings, goalMonths, monthsUntilTarget, requiredMonthlySaving,
     isOnTrack, canAffordRecommendedSaving, savingsProgress, outcome, goals, setGoals,
-    selectedGoalId, setSelectedGoalId, startNewGoal, selectGoal, createGoal,
+    selectedGoalId, setSelectedGoalId, startNewGoal, selectGoal, leaveGoalEditor, createGoal,
     recordSavings, deleteGoal, navigate, resetAll, openLesson, goalsLoading, goalsSaving, goalsError, loadGoals
   };
 }
